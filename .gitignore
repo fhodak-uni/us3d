@@ -1,0 +1,19 @@
+build/
+release/
+debug/
+*.o
+*.exe
+*.pro.user
+moc_*
+Makefile
+.qmake.stash
+
+# TELEMED proprietary files (obtain from the TELEMED SDK)
+*.dll
+
+__pycache__/
+*.pyc
+
+# recorded sessions
+data/*
+!data/.gitkeep
