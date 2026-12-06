@@ -1,0 +1,19 @@
+segmentation  (Ubuntu host)
+===========================
+
+segment.py   2D lumen segmentation of ultrasound scans (steps from the literature + one rule of our own, see its --help)
+tune.py      window to find the parameters: move the sliders, see every step on a scan of a session
+
+Needs numpy, scipy, pandas, Pillow (+ PyQt5 for tune.py). The napari environment of visualizer/setup.txt has them.
+'python' in config.ini is used by tune.py when the Python it was started with lacks them.
+
+config.ini   the parameters (depth_mm, passes, sigma, depth_comp, ratio_hi, min_area_mm2, min_ring, contour_smooth).
+             EVERYTHING that segments reads them from here: segment.py and tune.py (as defaults), frame_receiver (the
+             'Segmentation' tick, read when it is ticked) and offline_view.py --segment (the mask volume).
+             Copy the numbers from tune.py ('Kopiraj naredbu') into this file when you like them.
+
+segment.py SESSION [--frames 0 3 5] [--out DIR]   masks + overlays of some / all scans (segmentation/ inside the session)
+segment.py SESSION --export                       the masks of ALL scans as a new session SESSION_OBRADA (255 = lumen, 1 = rest)
+segment.py --worker                               used by frame_receiver: Gray8 scans on stdin, masks on stdout (protocol in
+                                                  the docstring of segment.py)
+tune.py [SESSION] [--frame N]                     SESSION: default = the newest one in sessions_dir

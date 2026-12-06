@@ -1,0 +1,39 @@
+franka_logger  (Ubuntu host)
+============================
+
+What it does
+  Reads the robot state over FCI (it never commands the robot; you can guide the arm by hand) and writes the pose
+  O_T_EE of the TCP at 1 kHz, every sample stamped with the host steady clock (CLOCK_MONOTONIC) - the same clock
+  frame_receiver uses for the scans.
+  The file GROWS WHILE LOGGING (a writer thread flushes every 50 ms), so the live 3D view can follow it, and little is
+  lost if the program is killed. The csv is a plain table (no '#' lines); the start information (F_T_EE, ...) is in
+  pose_<UTC start>.stats.txt.
+
+Normally you do not start it yourself: frame_receiver starts it with "Record" when 'Robot pose' is ticked.
+
+Build (needs libfranka)
+  ./build.sh logger      (from the folder above this one)         -> logger/build/franka_logger
+  by hand:  mkdir -p build && cd build && cmake .. && make
+  if cmake does not find libfranka:  cmake .. -DFranka_DIR=<libfranka>/build
+
+config.ini  (logger/config.ini; '#' = comment)
+  robot_ip   IP of the robot (FCI). Required and empty by default: enter your robot's address.
+  out_dir    where the pose file goes when --out is not given (relative to the file)
+
+Stand-alone use
+  logger/build/franka_logger [robot_ip] [--out DIR] [--duration S] [--config FILE]
+    robot_ip    default: robot_ip from config.ini
+    --out       default: out_dir from config.ini
+    --duration  stop after S seconds (default: until Ctrl+C / SIGTERM)
+  Prints once per second:  time | rate (should be ~1000 Hz) | longest gap between two states | states lost
+  (lost = jump of robot_time_ms; the robot's own clock ticks 1 ms per state). At the end: totals.
+  The first line shows F_T_EE (flange -> TCP) as read from the robot: that is the TCP that was set in Franka Desk.
+
+Output   <out>/pose_<UTC start>.csv   (+ pose_<UTC start>.stats.txt: start time on both clocks, robot IP, F_T_EE
+         flange -> TCP (translation in mm and the full matrix), and at the end the statistics of the run)
+  header, one row per sample (a plain table; the start information is in the .stats.txt, see below):
+  t_steady_ns, robot_time_ms, x_m, y_m, z_m, O_T_EE_0..15 (4x4, column-major, metres)
+
+Notes
+  - Only one FCI connection at a time.
+  - Change the TCP in Franka Desk BEFORE recording; it is read once at the start (a change during logging is reported).

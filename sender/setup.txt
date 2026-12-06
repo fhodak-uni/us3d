@@ -1,0 +1,28 @@
+frame_sender  (Windows 11 VM)
+=============================
+
+What it does
+  Polls the Telemed SDK image buffer at a fixed rate on its own thread, detects new scans and sends every one to the
+  host (frame_receiver) over TCP. The host answers each scan with a small ACK; from it the sender measures the TCP/IP
+  delay (see frame_protocol.h). frame_protocol.h must be identical on both sides.
+
+usgfw2wrapper.dll is NOT part of this repository (it is TELEMED's file). Copy it from the TELEMED SDK / driver
+  package for your probe into this folder.
+
+Build (in the VM, as before)
+  Qt project frame_sender.pro  (qmake + your MSVC/MinGW kit, or open it in Qt Creator).
+
+Run
+  frame_sender.exe <host_ip> <port> [dll_path] [poll_rate_hz] [--verbose]
+    host_ip        address of the Ubuntu host as seen from the VM (the virbr0 address)
+    port           the receiver's port (5555)
+    dll_path       default: usgfw2wrapper.dll next to the exe, else in the nearest parent folder that has it
+                   (so it can stay in the sender folder, with the exe in sender/build/ or sender/build/release/)
+    poll_rate_hz   default 200
+    --verbose, -v  print per-scan lines (poll window, DLL call, ACK round trip), per-second poll statistics and every
+                   SDK initialisation step. Default: only connection events, errors and warnings.
+                   Quiet is the default on purpose: printing from the poll loop disturbs the timing that is measured.
+                   (With --verbose the buffer-diff count per scan is computed too; without it that work is skipped.)
+
+Order
+  Start frame_receiver first (or at any time: the sender keeps retrying), then the sender; press Run in the receiver window.

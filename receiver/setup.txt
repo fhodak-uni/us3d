@@ -1,0 +1,77 @@
+frame_receiver  (Ubuntu host)
+=============================
+
+What it does
+  Listens for the Windows sender, shows the live ultrasound image, estimates the time of every scan
+  (est_scan_steady_ns), records sessions and starts franka_logger. Run/Freeze/Stop/Quit are sent to the sender.
+  Optionally shows the segmented image next to the live one and builds volume.nrrd after a recording.
+
+Install (once)
+  sudo apt install build-essential qtbase5-dev qt5-qmake
+
+Build   (from the folder above this one)
+  ./build.sh receiver              -> receiver/build/frame_receiver
+  (by hand: mkdir -p build && cd build && qmake ../frame_receiver.pro && make)
+
+Run
+  receiver/build/frame_receiver [port] [--verbose] [--config FILE]
+    port        TCP port of the sender (default: 'port' in config.ini, 5555)
+    --verbose   print detailed diagnostics (per scan, per second, logger output). Default: only start/stop of
+                recordings, connections and errors.
+    --config    default: receiver/config.ini
+
+config.ini  (receiver/config.ini; '#' = comment; relative paths are relative to the file)
+  port           TCP port
+  verbose        1 = same as --verbose
+  data_dir       where sessions are written                          (default ../data/sessions)
+  logger_path    franka_logger executable                            (default ../logger/build/franka_logger)
+  logger_config  only if the logger's config.ini is somewhere else   (default: empty)
+  python         interpreter that has napari, numpy, scipy, pandas (e.g. ~/napari-env/bin/python). Used for the 3D view
+                 button, the segmentation preview and the .nrrd build
+  live_view      path to live_view.py                                (default ../visualizer/live_view.py)
+  segment_script path to segment.py ('Segmentation' tick)            (default ../segmentation/segment.py)
+  offline_view   path to offline_view.py ('Build .nrrd' tick)        (default ../visualizer/offline_view.py)
+
+The window
+  Run / Freeze / Stop / Screenshot / Quit     as before (Quit sends Shutdown to the sender; a running recording is stopped first)
+                  Screenshot: ~/ultrasound_screenshots/, named with the time of this computer (local time).
+                  With 'Segmentation' ticked a second file ..._mask.png (the segmented image) is saved next to it.
+  [x] Segmentation   shows the segmented image (white = lumen, black = rest) to the right of the live image. Starts
+                  segmentation/segment.py as a helper process (about a second), with the parameters of
+                  segmentation/config.ini, which are read at the moment you tick the box (tick again after editing).
+                  The helper runs with a lower priority and works on one scan at a time: scans that arrive
+                  meanwhile are skipped, so the mask can be a few scans behind. The text under the mask says which
+                  scan it belongs to, how long it took, and how many scans were segmented. Needs Gray8 scans.
+                  Starts empty, can be changed before Record, greyed out while recording.
+  Record          starts a session folder <data_dir>/<UTC time>[_label]/ and records what is ticked below.
+                  Press again to stop. It is greyed out until at least one of the two boxes is ticked.
+  [x] Robot pose  records the robot poses: franka_logger is started first (and the images, if ticked, are recorded
+                  only after it has connected to the robot). If it cannot connect within 8 s (robot off, FCI not
+                  active, wrong IP) NOTHING is recorded, the folder is removed and the reason is shown in red.
+  [x] Ultrasound frames   records every received scan (frames.bin + scans.csv).
+                  Both boxes start empty (they are not remembered) and are locked while recording.
+                    frames only  -> frames.bin, scans.csv       (e.g. to test the sender without the robot)
+                    poses only   -> pose_*.csv                  (the sender does not have to be connected)
+                    both         -> everything (needed for the 3D view and for offline_view.py)
+  [x] Build .nrrd  when the recording stops, builds <session>/reconstruction/volume.nrrd in the background
+                  (offline_view.py --no-view --no-figures, low priority). With 'Segmentation' ticked also
+                  volume_mask.nrrd: the lumen of every scan (computed again on all recorded scans, not taken from the
+                  preview) in the same voxels, binary (1 = lumen). Enabled only when both boxes above are ticked;
+                  greyed out while recording. Record is blocked until the build is finished; progress, the result
+                  or the error are shown in the status line, the full output is in <session>/nrrd_build.log.
+                  Closing the window during a build ends the build.
+  label           optional text added to the folder name (letters, digits, _ and -)
+  3D view         starts live_view.py for the running recording (or for the next one that starts).
+                  Enabled only when both boxes are ticked.
+  Calibration tools  (click to open)  crosshair, calibration ticks, circle, axes and 'Crosshair at' = the depth of the TCP
+                  in the image. That depth is saved with every session (session_info.ini) and used by the 3D programs.
+  The panel on the right: scans, polling (Windows side: poll window, DLL call), TCP/IP delay, the delay used for the
+  scan time, and during a recording: scans, size, folder, robot status.
+  session_info.ini of every recording also records segmentation = 0/1, build_nrrd = 0/1 and the segmentation
+  parameters that were in use.
+  If franka_logger stops during a recording the status turns red; the scans are still recorded but poses are missing.
+
+Notes
+  - Only one program can hold the FCI connection of the robot at a time. While Record runs with 'Robot pose',
+    do not start another program that uses the robot's FCI connection.
+  - Closing the window stops the recording and the logger.

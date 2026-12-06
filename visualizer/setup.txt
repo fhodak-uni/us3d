@@ -1,0 +1,63 @@
+visualizer  (Ubuntu host)
+=========================
+
+live_view.py     3D view that grows while you scan, or replays a recorded session
+offline_view.py  reconstructs a finished session, saves the result into the session, views it, exports figures/NRRD
+The two programs are self-contained on purpose (same geometry, no shared code). The mask volume uses segmentation/segment.py.
+
+Install napari once (Ubuntu 20.04, Python 3.8; do NOT pip-install PyQt5, it would be compiled from source)
+  sudo apt install python3-venv python3-pyqt5 python3-pyqt5.qtsvg python3-pyqt5.qtopengl
+  python3 -m venv --system-site-packages ~/napari-env
+  ~/napari-env/bin/pip install --upgrade pip
+  ~/napari-env/bin/pip install napari
+Set the interpreter as 'python' in visualizer/config.ini and in receiver/config.ini (default ~/napari-env/bin/python).
+Then plain  python3 offline_view.py ...  and  python3 live_view.py ...  work without activating anything: a program
+that finds no napari in the Python it was started with restarts itself with the configured one.
+
+config.ini  (visualizer/config.ini; command-line options win)
+  sessions_dir     folder with the sessions                         (default ../data/sessions)
+  total_delay_ms   total delay of the image: 90.1 (temporal calibration)
+  tcp_depth_mm     depth of the TCP in the image; auto = 'Crosshair at' saved by the receiver (session_info.ini)
+  tcp_col          column of the TCP; auto = centre of the image
+  segmentation_dir folder of segment.py + its config.ini (parameters of the mask volume)  (default ../segmentation)
+  voxel, pixel_step, mode, max_pose_gap_ms, min_mean, margin, max_voxels, refresh   see the comments in the file
+
+The delay
+  total_delay_ms is the delay of the image counted from the arrival of the scan on the host (t2). The programs subtract
+  what est_scan_steady_ns already removed (TCP/IP delay + half the poll window), which they take from the scans
+  themselves, so you only enter this one number (applied to est_scan_steady_ns: about 84.9 ms for 90.1).
+
+live_view.py
+  python live_view.py                                  follow the session that is recorded now
+  python live_view.py --session DIR                    that session (or the newest one that is written in the folder DIR)
+  python live_view.py --replay --session DIR --speed 2 replay a finished session (speed 1 = real time, 0 = at once)
+  python live_view.py --save DIR                       on closing the window write volume.npy + volume_meta.json
+  Start order is free. The picture is ~0.1 s behind the probe. The grid grows by 'margin' mm when the probe leaves it.
+  The window shows the volume (0 = not scanned), the last scan plane (yellow corners, red = TCP) and a status text.
+  Slow? use --voxel 1.0. Mode: --mode average (default) | attenuated_mip | mip | translucent | additive | iso.
+
+offline_view.py
+  python offline_view.py                    newest session: reconstruct (or load the saved result) and open napari
+  python offline_view.py SESSION            a given session
+  python offline_view.py SESSION --no-export  do not write the export files (export = 1 in config.ini is the default:
+                                            volume.nrrd, slices.png/.svg, path.png/.svg, summary.txt; --export forces it)
+  python offline_view.py SESSION --no-view  only compute + save;  --recompute forces the calculation
+  python offline_view.py SESSION --segment  also volume_mask.nrrd: the lumen found by segmentation/segment.py in every scan
+                                            (parameters of segmentation/config.ini, printed and written to summary.txt)
+                                            put into the same voxels. Binary uint8: 1 = lumen, 0 = other or not scanned;
+                                            a voxel is lumen if at least half of its samples are. Same result as
+                                            'segment.py SESSION --export' followed by offline_view.py on the _OBRADA
+                                            session and a threshold of 128, without the extra session.
+  python offline_view.py SESSION --no-figures   the export writes only volume.nrrd (+ mask) and summary.txt
+  (frame_receiver's 'Build .nrrd' runs:  offline_view.py SESSION --no-view --no-figures --nice 10 [--segment])
+  python offline_view.py SESSION --vessels  dark structures (minimum-intensity, not-scanned = white); --slices = 2D slices
+  python offline_view.py SESSION --every 2  use only every 2nd scan: simulates 2x faster motion over the tissue
+                                            (same path, half as many scans, twice the spacing; --every N for any N)
+  python offline_view.py SESSION --t-start 5 --t-stop 20   only the scans between these seconds from the first scan
+  --every simulates only the sparser sampling of space; it does not add motion blur or the position error that the
+  delay would cause at a higher speed (that error grows with speed). summary.txt reports how many scans --every dropped.
+  The result is saved to SESSION/reconstruction/ together with the parameters (including --every); the next call with
+  the same parameters loads it instead of computing again.
+
+Both need pose_*.csv in the session folder (or --pose FILE). The poses and the scans must come from the same boot
+of the computer (same monotonic clock).
